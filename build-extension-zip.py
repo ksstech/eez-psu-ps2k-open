@@ -17,7 +17,7 @@ from pathlib import Path
 
 # The only thing that differs between repos in this instrument family --
 # copy this script verbatim into a sibling repo and edit only this line.
-ZIP_NAME_PREFIX = "eez-psu-ps2k-open"
+ZIP_NAME_PREFIX = "eez-ea-ps2k-open"
 
 REPO_ROOT = Path(__file__).resolve().parent
 
