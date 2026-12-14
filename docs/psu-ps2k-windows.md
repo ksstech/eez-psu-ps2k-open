@@ -1,109 +1,122 @@
-# EA-PS2000B Bridge — Windows Workstation
+# EA-PS 2342-06B (Open firmware) — workstation connection
 
-Runs the TCP bridge locally on your Windows machine. The PS2000B connects
-via USB directly to the Windows machine. EEZ Studio connects to localhost:5025.
+This replaces the bridge guide. The Open firmware needs no Python, no
+`pyserial` and no bridge process on the workstation.
 
-## Prerequisites
+Applies to Windows, macOS and Linux. Only the port name differs.
 
-Python 3.10+ from python.org (check "Add to PATH" during install).
+## Install the extension
+
+1. Download `eez-psu-ps2k-open-<version>.zip` from the repository's Releases
+   page. Take the release asset, not the "Source code" archive.
+2. In EEZ Studio: **Extensions Manager** → the menu icon, top right →
+   **Install Extension**.
+3. Safari auto-unzips downloads. If you get a folder rather than a `.zip`,
+   turn off "Open safe files after downloading" in Safari, or re-zip the
+   folder's contents flat.
+
+Then **Instruments** → **Add Instrument** → **EA-Open PS2000B Series**.
+
+## Choose a transport
+
+Both carry the same commands. Pick one when adding the instrument.
+
+### Ethernet — the usual choice
+
+| Field | Value |
+|---|---|
+| Address | `vh-rp5.maree.us` |
+| Port | `5025` |
+
+`ser2net` on the RPi5 moves bytes between the port and the supply's USB CDC
+interface. It translates nothing.
+
+**Only one client may hold the supply.** If `ate-pdu-ext6ch` has
+`PSU:LINK ON`, EEZ Studio cannot connect, and every shortcut reports that the
+supply is held. Free it first:
 
 ```powershell
-pip install pyserial
+printf 'PSU:LINK OFF\n' | nc -w 2 192.168.1.59 5025
 ```
 
-## Start the bridge
+See [psu-ps2k-rpi.md](psu-ps2k-rpi.md) for the arbitration rules and the
+measured 30-second idle timeout.
 
-1. Find the COM port in Device Manager → Ports (COM & LPT)
-2. Edit `psu-ps2k-bridge.bat` and set `COM_PORT=COM3` (or whichever)
-3. Double-click `psu-ps2k-bridge.bat` — keep the window open
+### Serial — direct USB, or VirtualHere
 
-Or from PowerShell:
-```powershell
-python psu_ps2k_bridge.py --serial COM3
+| Field | Value |
+|---|---|
+| Baud | 115200 |
+| Data bits | 8 |
+| Stop bits | 1 |
+| Parity | none |
+| Flow control | none |
+
+The port name depends on how the supply is attached:
+
+| Host | Direct USB | Via VirtualHere |
+|---|---|---|
+| Windows | `COMn` | `COMn` |
+| macOS | `/dev/cu.usbmodem*` | `/dev/cu.usbmodem*` |
+| Linux | `/dev/ttyACMn` | `/dev/ttyACMn` |
+
+For VirtualHere, attach `PS2342-06B OpenFW` in the client first. The supply must
+not be held by `ser2net` at the time, so set `PSU:LINK OFF` and disconnect EEZ
+Studio's Ethernet session before attaching.
+
+On a Linux workstation, install `99-ate-psu-ps2k.rules` from the repository root
+so USB autosuspend does not stall the supply while idle.
+
+## Confirm the link
+
+Use the EEZ Studio terminal:
+
+```
+*IDN?
 ```
 
-For COM ports above COM9:
-```powershell
-python psu_ps2k_bridge.py --serial \\.\COM12
+Expected:
+
+```
+EA-Open,PS 2342-06B,2818700657,0.5.6
 ```
 
-Expected startup output (bridge v1.0.7+):
-```
-[Bridge] EA-PS2000B TCP bridge  v1.0.7
-[Bridge] Connected to COM3
-[Bridge] PS 2342-06B  42 V / 6 A  fw V3.02
-[Bridge] Tracking OFF at startup
-[Bridge] Watchdog started (interval 20s)
-[Bridge] Listening on 127.0.0.1:5025
-```
+A reply of `Port already in use` means another client holds the supply. The
+shortcuts detect this and say so; the raw terminal does not.
 
-## EEZ Studio connection
+## Shortcuts
 
-Add instrument → Ethernet → `127.0.0.1` port `5025`
+| Shortcut | Does |
+|---|---|
+| Configure | sets V, I, output, OVP and OCP for both channels |
+| Live | continuous readout, with OVP/OCP/OPP/OTP and riser-link flags |
+| Output | reads the real output state, then changes either channel |
+| CH1/CH2 On/Off, Both On/Off | output switching |
+| Clear Alarms | clears latched protections on both channels |
+| Tracking | CH2 follows CH1, settable remotely on this firmware |
+| Limits | slew rate and power limit; needs riser firmware 5.04 or later |
+| Peaks | lowest voltage, highest current, channel temperature |
+| Diag | identity, firmware of front, risers and updater, nominals, per-channel state |
+| Reset | `*RST` |
 
-Install the extension: Home → Extensions → Install → select `eez-psu-ps2k-1.0.29.zip`
+There is no Logger shortcut. `LOG:START` and `LOG:STOP` were bridge features and
+never existed in the supply. Use the charting built into EEZ Studio.
 
-## Files
+### Stopping a running shortcut
 
-| File | Purpose |
-|------|---------|
-| `psu_ps2k_driver.py` | Binary protocol driver (shared with RPi version) |
-| `psu_ps2k_bridge.py` | TCP bridge server (v1.0.7) |
-| `psu-ps2k-bridge.bat` | Double-click launcher |
-| `requirements.txt` | Python dependencies (`pip install pyserial`) |
-| `eezstudio/package.json` | EEZ Studio extension source (v1.0.29) |
-| `make-eez-zip.bat` | Builds the installable extension zip |
+`Live` runs until you stop it. The Stop button sits in the toolbar of the
+**Scripts** section only. If you started the shortcut from another section, open
+**Scripts** in the left navigation to reach it. Toasts open at the bottom right,
+so they do not cover the button.
 
-## Bridge commands
+### Output refused
 
-Full command reference (including the dual-channel `BOTH` commands and the
-non-EEZ-Studio usage examples) is in the
-[main README](../README.md#bridge-command-reference) — canonical location,
-not duplicated here.
+`OUTP` answers `-221` while a protection is still latched. The shortcuts report
+this and name **Clear Alarms**. Clear the latch, then switch the output on. If a
+protection latches again immediately, its cause is still present.
 
-Quick reminders specific to this workstation setup: `TRACK ON`/`TRACK OFF`
-are not supported — the PS2000B firmware rejects remote tracking control,
-use the front panel Tracking button (`TRACK?` read is fine). Current limit
-(`SETP?`) differs from actual current draw (`MEAS:ALL?`).
+## Multi-line toasts
 
-## EEZ Studio extension shortcuts (v1.0.29)
-
-| Shortcut | Toolbar | Description |
-|----------|---------|-------------|
-| Configure | ✓ | Dialog: set V/I/output/OVP/OCP for both channels. Reads current state first (SETP:BOTH?, PROT:BOTH?). Sends CONF:BOTH or CONF:OUTP depending on tracking state. |
-| Live | ✓ | Continuous MEAS:BOTH? readout at 100 ms, displayed in a persistent updating toast. Close toast to reveal Stop button. |
-| Output | ✓ | Dialog: set CH1/CH2 output ON/OFF independently. Uses OUTP:BOTH for one round-trip when both channels change. |
-| Logger | ✓ | Dialog: start/stop CSV logging with configurable file path, interval, channels, and optional duration. |
-| Both On | — | OUTP:BOTH ON,ON then MEAS:BOTH? readback. |
-| Both Off | — | OUTP:BOTH OFF,OFF then MEAS:BOTH? readback. |
-| CH1 On/Off | — | Simple OUTP 1,ON/OFF SCPI commands. |
-| CH2 On/Off | — | OUTP 2,ON/OFF then MEAS:BOTH? readback. Skips if tracking is ON. |
-| Diag | — | Runs *IDN?, INFO?, SETP:BOTH?, MEAS:BOTH? and displays results as individual toasts. |
-| Reset | — | Sends *RST (requires confirmation). |
-| Log Stop | — | Sends LOG:STOP. |
-
-### Tracking behaviour in shortcuts
-
-- Tracking state is read from `SETP:BOTH?` field [3] — no separate `TRACK?` query needed.
-- Configure: when tracking is ON, CH2 fields are hidden and only CH1 is sent via `CONF:OUTP 1,...`.
-- CH2 On/Off: skips the output command and shows an info toast instead.
-- Live: shows `⇔TRK` suffix on the channel line when tracking is active.
-
-## EEZ Studio toast notifications — multi-line display
-
-EEZ Studio's toast library doesn't render `\n` as a line break by default, so
-every shortcut here that shows multi-line output (Live, Configure, Output,
-Both On/Off) injects a small CSS fix on first run of the session:
-
-```javascript
-if (!document.getElementById('psu-ps2k-toast-fix')) {
-    var _s = document.createElement('style');
-    _s.id = 'psu-ps2k-toast-fix';
-    _s.textContent = '.Toastify__toast-body{white-space:pre-line}';
-    document.head.appendChild(_s);
-}
-```
-
-Full background (why it's needed, what was tried, upstream issue status) is
-cross-instrument reference material, not specific to this bridge — see
-[eez/docs/eez-live-toast-pattern.md](https://github.com/ksstech/eez/blob/main/docs/eez-live-toast-pattern.md).
+EEZ Studio does not set `white-space: pre-line` on the toast body, so `\n`
+collapses to a space. Every shortcut here injects the rule once per session.
+See [eez-live-toast-pattern.md](eez-live-toast-pattern.md).

@@ -1,389 +1,216 @@
-# EA-PS2000B Bridge — Raspberry Pi 5 / Ubuntu LAN Server
+# EA-PS 2342-06B (Open firmware) — RPi5 transport and client arbitration
 
-Hosts the EA-PS2000B TCP bridge on a Raspberry Pi 5 running Ubuntu,
-making the power supply accessible at `192.168.1.6:5025` from any device
-on the LAN (or via a firewall NAT rule from anywhere on the internet).
+This document covers the `vh-rp5` host only. It replaces the bridge deployment
+guide, because the Open firmware needs no bridge.
 
----
+All values here were measured on `vh-rp5` on 2026-12-14. Where a claim is not
+measured, it says so.
 
 ## Architecture
 
-```
-EA-PS2000B USB
-     │
-     ▼
-Raspberry Pi 5  (Ubuntu, /dev/ate-psu-ps2k — stable udev symlink)
-     │
-     ├── psu_ps2k_driver.py  ← binary protocol driver
-     ├── psu_ps2k_bridge.py  ← TCP/SCPI translation layer
-     └── systemd service    ← starts at boot, restarts on crash
-     │
-     ▼  TCP port 5025
-LAN (192.168.1.x)
-     │
-     ├── EEZ Studio on Windows/macOS/Linux
-     ├── Python scripts on any machine
-     └── Internet (via firewall NAT → 192.168.1.6:5025)
-```
-
-VirtualHere USB Server runs alongside this bridge but must **exclude** the
-PS2000B from its device list — they cannot share the same USB device.
-See [VirtualHere exclusion](#virtualhere-exclusion) below.
-
----
-
-## Quick Install (RPi5 / Ubuntu)
-
-Copy the files to the RPi, then run the installer:
-
-```bash
-# On the RPi — copy files first (scp, USB stick, or git clone)
-chmod +x psu-ps2k-install.sh
-./psu-ps2k-install.sh
-```
-
-The installer:
-1. Installs Python 3 and `python3-serial` if not present
-2. Adds your user to the `dialout` group (serial port access)
-3. Copies bridge files to `/opt/ate-psu-ps2k/`
-4. Installs a udev rule creating a stable `/dev/ate-psu-ps2k` symlink and
-   disabling USB autosuspend — both immune to `ttyACMx` renumbering and
-   the "idle period" failure mode
-5. Installs and enables the `ate-psu-ps2k-bridge` systemd service
-6. Starts the service immediately
-
-After installation the bridge starts automatically every boot.
-
----
-
-## Manual Installation (step by step)
-
-### 1. Install Python and pyserial
-
-```bash
-sudo apt update
-sudo apt install python3 python3-serial
-```
-
-Note: use `python3-serial` via apt, not `pip3 install pyserial` — pip raises
-a PEP 668 "externally-managed-environment" error on Ubuntu 22.04+/Debian
-Bookworm+ system Python installs.
-
-### 2. Serial port access
-
-```bash
-sudo usermod -aG dialout $USER
-# Log out and back in for the group change to take effect
-```
-
-### 3. Install the udev rule for stable device naming + autosuspend disable
-
-Rather than referencing `/dev/ttyACM0` directly — which can change if the
-PS2000B is connected via a USB hub and enumeration order shifts across
-reboots or replug events — install a udev rule that creates a stable
-`/dev/ate-psu-ps2k` symlink based on the device's USB VID:PID.
-
-The same rule also disables USB autosuspend, which is the primary cause of
-the "works for a while, fails after 2 days idle" failure: Linux puts the USB
-device into a low-power state that the bridge cannot wake up from.
-
-```bash
-sudo cp 99-ate-psu-ps2k.rules /etc/udev/rules.d/
-sudo udevadm control --reload-rules
-sudo udevadm trigger
-
-# Plug in the PS2000B if not already connected, then verify:
-ls -la /dev/ate-psu-ps2k
-# Should show: /dev/ate-psu-ps2k -> ttyACM0  (or ttyACM1, etc.)
-
-# Verify autosuspend is disabled:
-cat /sys/bus/usb/devices/*/power/control
-# The entry for your device should show "on" not "auto"
-```
-
-If you ever need to confirm the VID:PID of your unit (e.g. after a hardware
-swap):
-```bash
-lsusb | grep -i "EA Elektro\|232e"
-# Bus 003 Device 016: ID 232e:0018 EA Elektro-Automatik GmbH & Co. KG PS 2342-06B
-```
-
-### 4. Copy bridge files
-
-```bash
-sudo mkdir -p /opt/ate-psu-ps2k
-sudo cp psu_ps2k_driver.py psu_ps2k_bridge.py psu-ps2k-bridge.sh /opt/ate-psu-ps2k/
-sudo chown -R $USER:$USER /opt/ate-psu-ps2k
-chmod +x /opt/ate-psu-ps2k/psu-ps2k-bridge.sh
-```
-
-### 5. Test manually before enabling the service
-
-```bash
-bash /opt/ate-psu-ps2k/psu-ps2k-bridge.sh
-```
-
-Expected output:
-```
-[Bridge] Connected to /dev/ate-psu-ps2k
-[Bridge] PS 2342-06B  42 V / 6 A  fw V3.02
-[Bridge] Listening on 0.0.0.0:5025
-```
-
-Test with netcat from another machine:
-```bash
-echo "*IDN?" | nc 192.168.1.6 5025
-# Should return: EA Elektro-Automatik,PS 2342-06B,12345,V3.02
-```
-
-### 6. Install the systemd service
-
-```bash
-sudo cp ate-psu-ps2k-bridge.service /etc/systemd/system/
-# Edit the User= line to match your username:
-sudo nano /etc/systemd/system/ate-psu-ps2k-bridge.service
-
-sudo systemctl daemon-reload
-sudo systemctl enable ate-psu-ps2k-bridge   # start at boot
-sudo systemctl start  ate-psu-ps2k-bridge   # start now
-```
-
----
-
-## Service Management
-
-```bash
-# Status
-sudo systemctl status ate-psu-ps2k-bridge
-
-# Live log
-sudo journalctl -u ate-psu-ps2k-bridge -f
-
-# Last 50 log lines
-sudo journalctl -u ate-psu-ps2k-bridge -n 50
-
-# Restart (e.g. after config change)
-sudo systemctl restart ate-psu-ps2k-bridge
-
-# Stop
-sudo systemctl stop ate-psu-ps2k-bridge
-
-# Disable auto-start at boot
-sudo systemctl disable ate-psu-ps2k-bridge
-```
-
----
-
-## VirtualHere Exclusion
-
-VirtualHere and the Python bridge both need exclusive access to the USB device.
-They cannot run simultaneously — VH will claim the device at the kernel level
-and the bridge will fail with `[Errno 5] Input/output error`.
-
-### Find your actual config.ini location
-
-VirtualHere logs the config path it's using at startup:
-```bash
-sudo journalctl -u virtualhere -n 20 --no-pager | grep "Using configuration"
-# Example output: Using configuration /usr/local/etc/virtualhere/config.ini
-```
-The location varies by installation — common paths are next to the binary,
-in `/usr/local/etc/virtualhere/`, or in `/root/`. Always check the log rather
-than assuming.
-
-### Find your device's VID:PID
-
-```bash
-lsusb | grep -i "EA Elektro\|232e"
-# Example: Bus 003 Device 016: ID 232e:0018 EA Elektro-Automatik GmbH & Co. KG PS 2342-06B
-```
-
-### Exclude the device
-
-```bash
-sudo systemctl stop virtualhere
-sudo nano /usr/local/etc/virtualhere/config.ini   # use YOUR actual path from above
-```
-
-Add this line under `[General]`:
-```ini
-IgnoredDevices=232e/18
-```
-
-**Critical formatting notes** (these are easy to get wrong):
-- The key is `IgnoredDevices`, **not** `ExcludeDevices` — that key does not exist
-  and VH will silently ignore it with no error
-- Format is `vid/pid` with a **forward slash**, not a colon
-- **No** `0x` prefix and **no** leading zeros — `232e/18`, not `232e/0018`
-
-```bash
-sudo systemctl start virtualhere
-sudo journalctl -u virtualhere -n 10 --no-pager
-# The PS2000B line should now be absent from the "Found" device list
-sudo systemctl restart ate-psu-ps2k-bridge
-```
-
----
-
-## EEZ Studio Connection
-
-In EEZ Studio: **Add instrument → EA-PS2342-06B Bridge → Ethernet**
-- Address: `192.168.1.6`  (or your RPi's actual IP)
-- Port: `5025`
-
-Find the RPi's IP: `hostname -I` or check your router's DHCP table.
-
-For a stable address, assign a static IP or DHCP reservation to the RPi's
-MAC address in your router.
-
-### One controller at a time (bridge 1.1.0)
-
-The bridge locks to one client: EEZ Studio while its connection is open, or
-another controller such as the ate-pdu (`LOCK PDU-<mac>`). A second client
-gets `ERR:Locked by <name>` for every command except `*IDN?`, `LOCK?`,
-`INFO?`, `BRIDGE:VERS?` and `DEV?`. To hand the PSU over, close the EEZ Studio
-connection, or switch the other controller's link off. Who holds it:
-```bash
-python3 -c "import socket; s=socket.create_connection(('127.0.0.1',5025),5); s.sendall(b'LOCK?\n'); print(s.recv(256).decode().strip())"
-```
-
----
-
-## Internet Access (optional firewall NAT)
-
-To access the bridge from outside your LAN, add a port-forward rule on your
-router/firewall:
+The supply parses SCPI itself. Nothing translates a protocol any more.
 
 ```
-External port 5025 (TCP) → 192.168.1.6:5025
+                      ate-pdu-ext6ch (192.168.1.59)
+                                 |  native SCPI over TCP
+                                 v
+  EEZ Studio  --- TCP 5025 --->  vh-rp5  --- USB CDC --->  EA-PS 2342-06B
+  (or any           ser2net      (passthrough,              OpenFW 0.5.6
+   SCPI client)                   zero translation)         OpenRiser v5.08
+                                 |
+                                 +-- vhusbd 7575 (VirtualHere, USB-over-IP)
 ```
 
-**Security note:** The bridge has no authentication. Anyone who can reach
-port 5025 can control the power supply. Consider:
-- Restricting source IPs in the firewall rule
-- Running the bridge inside a VPN (WireGuard on the RPi is lightweight)
-- Using a non-standard external port to reduce automated scanning
+Two transports reach the same command set:
 
----
-
-## Differences from the Local Workstation Version
-
-| | Workstation (Windows) | RPi5 Server |
+| Transport | Path | Use |
 |---|---|---|
-| Serial port | `COM3` | `/dev/ate-psu-ps2k` (stable udev symlink) |
-| Bind address | `127.0.0.1` (local only) | `0.0.0.0` (all interfaces) |
-| Startup | `psu-ps2k-bridge.bat` (manual) | systemd (automatic at boot) |
-| Restart on crash | no | yes (5 s delay) |
-| USB autosuspend | N/A | disabled via udev rule |
-| Tracking support | read-only (front panel only) | read-only (front panel only) |
-| Python files | same | same |
+| Ethernet, port 5025 | `ser2net` on `vh-rp5` | normal operation |
+| Serial, 115200 8N1 | the supply's own USB CDC port, direct or shared by VirtualHere | flashing, calibration, workstation-local use |
 
+The wire protocol is identical on both. The extension needs no route setting.
+
+## Verified state
+
+| Item | Value |
+|---|---|
+| `ser2net` | 4.6.4, `/usr/sbin/ser2net`, enabled and active |
+| Config | `/etc/ser2net.yaml` |
+| udev rule | `/etc/udev/rules.d/99-ate-psu-ps2k.rules` |
+| Device node | `/dev/ate-psu-ps2k` → `ttyACM3` |
+| Supply | `232e:0018`, `PS2342-06B OpenFW` |
+| `*IDN?` through 5025 | `EA-Open,PS 2342-06B,2818700657,0.5.6` |
+| VirtualHere | `vhusbd` 4.8.9 on port 7575 |
+
+The Python bridge is gone. `ate-psu-ps2k-bridge.service`,
+`ate-psu-ps2k-monitor.service` and `.timer` do not exist, and no files remain
+under `/opt/ate-psu-ps2k`, `/opt/ea-ps2k` or `/home/vh`.
+
+## Client arbitration — one client at a time
+
+**This is a hard limit of the hardware, not of `ser2net`.** Only one process can
+hold the USB CDC device. Raising `max-connections` cannot change that.
+
+While `ate-pdu-ext6ch` has `PSU:LINK ON`, it holds port 5025 continuously, and
+`ser2net` holds `/dev/ate-psu-ps2k` for the whole time. EEZ Studio cannot
+connect. VirtualHere cannot claim the USB device either.
+
+Free the supply before using EEZ Studio:
+
+```powershell
+printf 'PSU:LINK OFF\n' | nc -w 2 192.168.1.59 5025
+```
+
+Restore it afterwards:
+
+```powershell
+printf 'PSU:LINK ON\n' | nc -w 2 192.168.1.59 5025
+```
+
+`PSU:LINK` is a silent SET. It returns nothing. Read `PSU:LINK?` to confirm; it
+answers `1` or `0`.
+
+### A second client is NOT refused
+
+Measured behaviour, which differs from what the migration brief expected:
+
+`ser2net` **accepts** the second TCP connection, writes the line
+`Port already in use\r\n`, then resets the socket. It does not refuse at the TCP
+layer.
+
+A SCPI client therefore connects successfully and reads that sentence where a
+reply belongs. `*IDN?` returns `Port already in use`.
+
+The extension guards against this. `qts()` throws when a reply contains that
+text, so every shortcut reports a held link instead of parsing the sentence as
+instrument data. Without the guard, `Configure` silently fell back to its
+42 V / 6 A defaults.
+
+Any other client of port 5025 needs its own equivalent check.
+
+## Idle timeout — measured
+
+`/etc/ser2net.yaml` sets `timeout: 30`. The intent was to release the USB device
+when the link goes quiet, so VirtualHere can attach.
+
+**Measured: the timeout fires after 30.6 s.** `ser2net` closes the connection
+with a clean FIN; a subsequent send fails.
+
+Two consequences:
+
+1. **It does not help while the PDU is linked.** The PDU polls the supply, so the
+   idle timer never expires. The device stays held for as long as
+   `PSU:LINK ON` is set — 3 h 20 min at the time of measurement.
+2. **An idle EEZ Studio connection drops after about 30 s.** A `Live` shortcut
+   polling at 100 ms never triggers it. An instrument window left open and idle
+   does. The next shortcut then fails until the connection is re-made.
+
+So the setting optimises a rare case, the VirtualHere handover, at the cost of
+the common one. Raise `timeout` if interactive use matters more than automatic
+release; the handover still works, because an explicit `PSU:LINK OFF` or an EEZ
+Studio disconnect releases the device immediately.
+
+## VirtualHere handover
+
+`ser2net` opens `/dev/ate-psu-ps2k` only while a TCP client is connected, so the
+USB device is free whenever port 5025 is idle. `cdc_acm` and `vhusbd` cannot
+hold the device at the same time.
+
+To flash firmware or calibrate from a workstation:
+
+1. `PSU:LINK OFF` on the PDU, and disconnect EEZ Studio.
+2. Attach the device in the VirtualHere client.
+3. Work over the COM port.
+4. Stop using the device in the VirtualHere client.
+5. `PSU:LINK ON` to resume.
+
+Keep **Auto-Use off** in every VirtualHere client, so VirtualHere never takes
+the device while the PDU is running. Auto-Use is a per-client setting and cannot
+be read from the server.
+
+### Device nickname
+
+Set the nickname from the VirtualHere client: right-click the device, choose
+**Rename…**, enter `PSU-EA2342`.
+
+Do not edit `DeviceNicknames` in `/usr/local/etc/virtualhere/config.ini` by hand.
+VirtualHere's own documentation gives the format as
+`<nickname>,<vendor hex>,<product hex>,<address decimal>` and then says to use
+the client instead, "because the address is not accessible until a client is
+connected". The server also rewrites `config.ini` while running, so a manual
+edit requires stopping the server first — which drops every shared device on the
+host.
+
+## Configuration files
+
+`/etc/ser2net.yaml`:
+
+```yaml
+%YAML 1.1
 ---
-
-## Known Hardware Limitations
-
-### Tracking mode cannot be set remotely
-
-The PS2342-06B (and the wider PS2000B Triple series) supports a front-panel
-**Tracking** button that makes CH2 mirror CH1. This **cannot be controlled
-through the serial protocol** on this hardware:
-
-- Writing to the tracking bit (object 54, mask `0x02`) is rejected by the
-  device firmware with error `0x30` (upper limit exceeded), confirmed by
-  byte-level protocol testing
-- The reference implementation this bridge is built from
-  ([marcj71/ps2000](https://github.com/marcj71/ps2000), confirmed working)
-  does not implement tracking control either — only remote and output bits
-- EA Elektro-Automatik (now part of Tektronix) has confirmed the PS2000B
-  series is discontinued with no further firmware updates planned
-
-**What works:** `get_tracking()` / `TRACK?` reads the current tracking state
-from the device status byte — this is read-only and works correctly.
-
-**What doesn't work:** `set_tracking()` / `TRACK ON` raises an error
-immediately rather than sending a telegram the device will reject.
-
-**Workaround for symmetric dual-rail use cases:** set CH1 and CH2 to the same
-voltage independently via `CONF:OUTP` — this achieves the same electrical
-result without relying on the device's internal tracking mechanism at all.
-
----
-
-## Troubleshooting
-
-**Service fails to start — serial port not found**
-```bash
-sudo journalctl -u ate-psu-ps2k-bridge -n 20
-# Look for: "Device not found: /dev/ate-psu-ps2k"
-ls -la /dev/ate-psu-ps2k
-# If missing: the PS2000B isn't connected/powered, or the udev rule isn't
-# installed. Check:
-sudo udevadm control --reload-rules && sudo udevadm trigger
-lsusb | grep -i "232e"   # confirm the device is visible to the kernel at all
+connection: &ate-psu-ps2k
+  accepter: tcp(nodelay=true),5025
+  enable: on
+  timeout: 30
+  connector: serialdev,/dev/ate-psu-ps2k,115200n81,local
+  options:
+    kickolduser: false
+    max-connections: 1
 ```
 
-**Permission denied on serial port**
-```bash
-sudo journalctl -u ate-psu-ps2k-bridge -n 5
-# Look for: "PermissionError: [Errno 13] Permission denied"
-# Fix: confirm user is in dialout group
-groups $USER
-# If dialout not listed: sudo usermod -aG dialout $USER  then reboot
+`local` asserts DTR on open. The firmware sets its connected flag from the USB
+CDC `SET_CONTROL_LINE_STATE` request, so DTR must be asserted or the supply does
+not answer.
+
+`kickolduser: false` keeps an established client. A new client is told
+`Port already in use` instead of stealing the link.
+
+`/etc/udev/rules.d/99-ate-psu-ps2k.rules`:
+
+```
+ACTION=="add", SUBSYSTEM=="usb", ATTRS{idVendor}=="232e", ATTRS{idProduct}=="0018", \
+    ATTR{power/control}="on"
+
+SUBSYSTEM=="tty", ATTRS{idVendor}=="232e", ATTRS{idProduct}=="0018", ATTRS{serial}=="PS2342OPEN", \
+    SYMLINK+="ate-psu-ps2k"
 ```
 
-**`[Errno 5] Input/output error` (EIO) when connecting from EEZ**
+Rule 1 stops Linux USB autosuspend from stalling the supply while idle.
 
-This means the serial device exists but the kernel can't communicate with
-it. Two distinct causes seen in practice, in order of likelihood:
+Rule 2 matches `ATTRS{serial}=="PS2342OPEN"`, the SCPI application. The resident
+updater at `0xB000` enumerates with the same `232e:0018` but reports
+`UPDATER1`, so `/dev/ate-psu-ps2k` never appears while firmware is being
+flashed, and `ser2net` cannot race the updater.
 
-1. **VirtualHere has claimed the device.** VH and the bridge cannot share
-   USB access — see [VirtualHere Exclusion](#virtualhere-exclusion) above.
-   Confirm with:
-   ```bash
-   sudo journalctl -u virtualhere -n 30 --no-pager | grep -i "232e"
-   # If you see "Found ... PS 2342-06B" here, VH has it — exclude it
-   ```
+## Verification
 
-2. **The device node changed** (e.g. `/dev/ttyACM0` → `/dev/ttyACM1`) because
-   the PS2000B is on a USB hub and enumeration order shifted after a reboot
-   or hub replug. The `/dev/ate-psu-ps2k` udev symlink solves this — if for
-   any reason the bridge is pointing at a hardcoded ttyACMx path:
-   ```bash
-   sudo systemctl cat ate-psu-ps2k-bridge | grep ExecStart
-   sudo systemctl edit --full ate-psu-ps2k-bridge   # fix it
-   sudo systemctl daemon-reload
-   sudo systemctl restart ate-psu-ps2k-bridge
-   ```
+Identity and build through the passthrough:
 
-**PS2000B repeatedly connects and disconnects in `dmesg`**
-```bash
-dmesg -w | grep -i "232e\|disconnect"
-# Repeated "New USB device found" / "USB disconnect" cycles within seconds
-# point to a hardware issue:
-#   - Reseat the USB cable at both ends, or try a different cable
-#   - If on a hub: confirm the hub has its own power adapter
-#   - Try a direct connection to bypass any hub/isolator
+```powershell
+printf '*IDN?\nSYST:FW:VER?\nSYST:NOM?\n' | nc -w 2 vh-rp5.maree.us 5025
 ```
 
-**PS2000B shows as VirtualHere device instead of `/dev/ate-psu-ps2k`**
+Expected, as measured:
+
 ```
-The VH server is claiming the device before cdc_acm binds.
-Add the device to VH's IgnoredDevices list (see VirtualHere Exclusion above).
-Key is IgnoredDevices (not ExcludeDevices), format is 232e/18 (not 232e:0018).
+EA-Open,PS 2342-06B,2818700657,0.5.6
+0.5.6,5.08,5.08,<updater>
+42.000,6.000,100.000
 ```
 
-**EEZ connects but `*IDN?` times out**
-```
-The bridge is running but not responding fast enough.
-Check: sudo journalctl -u ate-psu-ps2k-bridge -f
-Common cause: previous crashed session left the serial port in a bad state.
-Fix: sudo systemctl restart ate-psu-ps2k-bridge
+Who holds the link:
+
+```powershell
+ss -tnp | grep ':5025'
 ```
 
-**Works for a few days then stops responding (idle-period failure)**
+An established peer of `192.168.1.59` is the PDU. Confirm with `PSU:LINK?`.
+
+Which process holds the tty:
+
+```powershell
+sudo lsof /dev/ate-psu-ps2k
 ```
-Root cause: Linux USB autosuspend put the device into a low-power state.
-Fix: ensure 99-ate-psu-ps2k.rules is installed (see step 3 above).
-Verify: cat /sys/bus/usb/devices/*/power/control — should show "on" not "auto"
-for the EA device.
-```
+
+`ser2net` appears only while a TCP client is connected. No output means the USB
+device is free for VirtualHere.
