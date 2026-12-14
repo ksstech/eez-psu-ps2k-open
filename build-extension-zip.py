@@ -17,7 +17,7 @@ from pathlib import Path
 
 # The only thing that differs between repos in this instrument family --
 # copy this script verbatim into a sibling repo and edit only this line.
-ZIP_NAME_PREFIX = "eez-psu-ps2k"
+ZIP_NAME_PREFIX = "eez-psu-ps2k-open"
 
 REPO_ROOT = Path(__file__).resolve().parent
 
@@ -31,7 +31,7 @@ EXTENSION_GLOBS = ["package.json", "*.idf", "*.sdl", "image.*"]
 def find_extension_dir() -> Path:
     """Locate the folder holding package.json + .idf/.sdl/image.png --
     either the repo root itself, or an eezstudio/ subfolder (this repo's
-    layout, since it also ships a separate bridge/driver at the root)."""
+    layout, which keeps the RPi5 passthrough config at the root)."""
     for candidate in (REPO_ROOT, REPO_ROOT / "eezstudio"):
         pkg = candidate / "package.json"
         if pkg.is_file():

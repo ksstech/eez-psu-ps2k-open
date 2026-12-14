@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScpiConfigurations name="Electro-Automatik PS2000B Series" shortName="EA-PS2000B" firmwareVersion="1.0"
-  guid="f8a81a45-6aef-4eaf-8a3d-93cd33e26706" revisionNumber="1.0.0" schemaVersion="2.1" sdlSchemaVersion="1.3"
+<ScpiConfigurations name="EA-Open PS2000B Series" shortName="EA-PS2000B-Open" firmwareVersion="1.0"
+  guid="c80c4640-4a1f-469e-bc47-c23f3427f2aa" revisionNumber="1.0.0" schemaVersion="2.1" sdlSchemaVersion="1.3"
   xmlns="http://www.Agilent.com/schemas/SCD/2008"
-  description="EA-PS2000B series dual-channel power supply via TCP bridge"
+  description="EA-PS2000B series dual-channel power supply running native SCPI-99 open firmware. Connects directly over TCP or USB CDC serial. No gateway required."
   supportedModels="PS 2342-06B, PS 2342-10B, PS 2384-05B, PS 2384-20B" revisionComment="" author="Community">
     <ErrorHandling>
-        <ErrorQuery command="*IDN?"/>
+        <ErrorQuery command="SYST:ERR?"/>
     </ErrorHandling>
 </ScpiConfigurations>

@@ -1,17 +1,31 @@
 {
-  "id": "ea-ps2342-bridge-0001-000000000001",
-  "name": "EA PS2000 Series",
+  "id": "ea-ps2342-open-0001-000000000001",
+  "name": "EA-Open PS2000B Series",
   "manufacturer": "Electro-Automatik",
-  "displayName": "Electro-Automatik PS2000B Series",
-  "version": "1.0.38",
-  "description": "EA-PS2000B series dual-channel power supply via TCP bridge. Requires psu_ps2k_bridge.py running on localhost:5025.",
+  "displayName": "EA-Open PS2000B Series",
+  "version": "1.0.0",
+  "description": "EA-PS2000B series dual-channel power supply running native SCPI-99 open firmware. Connects directly over TCP or USB CDC serial. No gateway required.",
   "author": "Community",
   "eez-studio": {
     "properties": {
-      "idn": "EA,PS 2",
+      "idn": "EA-Open,PS 2",
       "connection": {
         "ethernet": {
           "port": 5025
+        },
+        "serial": {
+          "baudRates": [
+            9600,
+            19200,
+            38400,
+            57600,
+            115200
+          ],
+          "defaultBaudRate": 115200,
+          "defaultDataBits": 8,
+          "defaultStopBits": 1,
+          "defaultParity": "none",
+          "defaultFlowControl": "none"
         }
       },
       "channels": [
@@ -27,7 +41,7 @@
     },
     "shortcuts": [
       {
-        "id": "1ff444f7-7b14-4b51-9750-c055167f088e",
+        "id": "3a2140f3-30c8-45be-be00-4f9c8f7cbd56",
         "name": "Configure",
         "action": {
           "type": "javascript",
@@ -39,7 +53,7 @@
         "requiresConfirmation": false
       },
       {
-        "id": "c4f53957-2ef9-4132-9aab-4f758140404e",
+        "id": "e7625878-3b0c-4a85-831d-2c21663e107c",
         "name": "Live",
         "action": {
           "type": "javascript",
@@ -51,7 +65,7 @@
         "requiresConfirmation": false
       },
       {
-        "id": "bcc9aa8b-7e1c-4320-bd93-da7133437f5c",
+        "id": "60637113-d846-4c21-8da3-c96f98cd11d7",
         "name": "Output",
         "action": {
           "type": "javascript",
@@ -63,7 +77,7 @@
         "requiresConfirmation": false
       },
       {
-        "id": "9b0a7416-eab3-4d80-81d5-ad75797e33a2",
+        "id": "98c53e39-1757-442d-b6ea-19796a1cfdf9",
         "name": "Logger",
         "action": {
           "type": "javascript",
@@ -75,7 +89,7 @@
         "requiresConfirmation": false
       },
       {
-        "id": "618673da-edcf-44f3-87db-f35ed1d2a7d9",
+        "id": "c22eaa07-3642-4a7c-a858-99bb99059291",
         "name": "CH1 On",
         "action": {
           "type": "scpi-commands",
@@ -87,7 +101,7 @@
         "requiresConfirmation": false
       },
       {
-        "id": "696be6c0-1689-4072-9a45-25c699f862e0",
+        "id": "9e5f9c40-1b2d-46f9-8441-40439046ed9d",
         "name": "CH1 Off",
         "action": {
           "type": "scpi-commands",
@@ -99,7 +113,7 @@
         "requiresConfirmation": false
       },
       {
-        "id": "6086c491-485d-4971-aced-83da33ed2bfc",
+        "id": "d16ec268-6bfd-4c35-904f-9bbe14199458",
         "name": "CH2 On",
         "action": {
           "type": "javascript",
@@ -111,7 +125,7 @@
         "requiresConfirmation": false
       },
       {
-        "id": "e5af36c7-5c42-4194-b406-8560c2542d01",
+        "id": "e7854801-17a8-4e25-b049-36fac5cfdbb7",
         "name": "CH2 Off",
         "action": {
           "type": "javascript",
@@ -123,7 +137,7 @@
         "requiresConfirmation": false
       },
       {
-        "id": "763520e8-0e4c-47c2-a636-120aef4a4ea3",
+        "id": "b0b275e8-f659-40ab-ac71-1b8c3d82ee6d",
         "name": "Both On",
         "action": {
           "type": "javascript",
@@ -135,7 +149,7 @@
         "requiresConfirmation": false
       },
       {
-        "id": "39517ce7-311c-4e47-b794-19043f26d3fa",
+        "id": "c1091589-7420-4855-8bb8-a17fcd9ee02f",
         "name": "Both Off",
         "action": {
           "type": "javascript",
@@ -147,7 +161,7 @@
         "requiresConfirmation": false
       },
       {
-        "id": "0c9b5b54-8250-4954-a5fa-6f55f6f2ab36",
+        "id": "23ddab3d-6084-4b8a-8d36-aed318096353",
         "name": "Log Stop",
         "action": {
           "type": "scpi-commands",
@@ -159,7 +173,7 @@
         "requiresConfirmation": false
       },
       {
-        "id": "67297cd7-69c5-49d9-96d8-634f5b510595",
+        "id": "acbc1bb2-c232-4419-a1bc-4ab49f0cdd28",
         "name": "Reset",
         "action": {
           "type": "scpi-commands",
@@ -171,7 +185,7 @@
         "requiresConfirmation": true
       },
       {
-        "id": "01c09129-5970-4358-bd98-aa70bb20dc88",
+        "id": "c9ddaa3e-9ff2-42d1-9f25-7d2c44e93dbd",
         "name": "Diag",
         "action": {
           "type": "javascript",
