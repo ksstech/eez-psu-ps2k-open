@@ -1,7 +1,6 @@
 # EA-PS 2342-06B (Open firmware) — workstation connection
 
-This replaces the bridge guide. The Open firmware needs no Python, no
-`pyserial` and no bridge process on the workstation.
+The Open firmware needs no Python and no helper process on the workstation.
 
 Applies to Windows, macOS and Linux. Only the port name differs.
 
@@ -99,8 +98,8 @@ shortcuts detect this and say so; the raw terminal does not.
 | Diag | identity, firmware of front, risers and updater, nominals, per-channel state |
 | Reset | `*RST` |
 
-There is no Logger shortcut. `LOG:START` and `LOG:STOP` were bridge features and
-never existed in the supply. Use the charting built into EEZ Studio.
+There is no Logger shortcut. The supply has no logging of its own. Use the
+charting built into EEZ Studio.
 
 ### Stopping a running shortcut
 

@@ -1,7 +1,6 @@
 # EA-PS 2342-06B (Open firmware) — RPi5 transport and client arbitration
 
-This document covers the `vh-rp5` host only. It replaces the bridge deployment
-guide, because the Open firmware needs no bridge.
+This document covers the `vh-rp5` host only.
 
 All values here were measured on `vh-rp5` on 2026-12-14. Where a claim is not
 measured, it says so.
@@ -42,7 +41,7 @@ The wire protocol is identical on both. The extension needs no route setting.
 | `*IDN?` through 5025 | `EA-Open,PS 2342-06B,2818700657,0.5.6` |
 | VirtualHere | `vhusbd` 4.8.9 on port 7575 |
 
-The Python bridge is gone. `ate-psu-ps2k-bridge.service`,
+No translator process runs on the host. `ate-psu-ps2k-bridge.service`,
 `ate-psu-ps2k-monitor.service` and `.timer` do not exist, and no files remain
 under `/opt/ate-psu-ps2k`, `/opt/ea-ps2k` or `/home/vh`.
 
@@ -114,9 +113,7 @@ the moment a client disconnects or `PSU:LINK OFF` is sent, which is how the
 VirtualHere handover actually works. The idle timer only matters when a client
 is connected but silent, and the PDU is never silent.
 
-The repository copy of `ser2net.yaml` carries the same value. The bridge
-repository still holds `timeout: 30` in its own copy; that is the stock-firmware
-deployment and was deliberately left alone.
+The repository copy of `ser2net.yaml` carries the same value.
 
 ## VirtualHere handover
 
