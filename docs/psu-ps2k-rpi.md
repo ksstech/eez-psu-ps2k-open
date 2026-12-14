@@ -88,27 +88,35 @@ instrument data. Without the guard, `Configure` silently fell back to its
 
 Any other client of port 5025 needs its own equivalent check.
 
-## Idle timeout — measured
+## Idle timeout — measured, then raised to 120 s
 
-`/etc/ser2net.yaml` sets `timeout: 30`. The intent was to release the USB device
-when the link goes quiet, so VirtualHere can attach.
+`/etc/ser2net.yaml` originally set `timeout: 30`, to release the USB device when
+the link went quiet so VirtualHere could attach.
 
-**Measured: the timeout fires after 30.6 s.** `ser2net` closes the connection
-with a clean FIN; a subsequent send fails.
+**Measured: the timeout fired after 30.6 s.** `ser2net` closed the connection
+with a clean FIN, and a later send failed.
 
-Two consequences:
+That setting did not work in practice, for two reasons.
 
-1. **It does not help while the PDU is linked.** The PDU polls the supply, so the
-   idle timer never expires. The device stays held for as long as
-   `PSU:LINK ON` is set — 3 h 20 min at the time of measurement.
-2. **An idle EEZ Studio connection drops after about 30 s.** A `Live` shortcut
-   polling at 100 ms never triggers it. An instrument window left open and idle
-   does. The next shortcut then fails until the connection is re-made.
+1. **It did not help while the PDU was linked.** The PDU polls the supply, so the
+   idle timer never expired. The device stayed held for as long as
+   `PSU:LINK ON` was set — 3 h 20 min at the time of measurement.
+2. **It broke interactive use.** During one short EEZ Studio session the
+   instrument disconnected four times, logging "DISCONNECTED after 31 seconds"
+   and "after 1 minute, 41 seconds". Connect, read the panel, decide, click —
+   and the link was already gone. A `Live` shortcut polling at 100 ms never
+   triggers it, but normal use does.
 
-So the setting optimises a rare case, the VirtualHere handover, at the cost of
-the common one. Raise `timeout` if interactive use matters more than automatic
-release; the handover still works, because an explicit `PSU:LINK OFF` or an EEZ
-Studio disconnect releases the device immediately.
+So the 30 s value optimised a rare case at the cost of the common one.
+
+**It is now `timeout: 120`.** Nothing is lost. The USB device is still released
+the moment a client disconnects or `PSU:LINK OFF` is sent, which is how the
+VirtualHere handover actually works. The idle timer only matters when a client
+is connected but silent, and the PDU is never silent.
+
+The repository copy of `ser2net.yaml` carries the same value. The bridge
+repository still holds `timeout: 30` in its own copy; that is the stock-firmware
+deployment and was deliberately left alone.
 
 ## VirtualHere handover
 
@@ -151,7 +159,7 @@ host.
 connection: &ate-psu-ps2k
   accepter: tcp(nodelay=true),5025
   enable: on
-  timeout: 30
+  timeout: 120
   connector: serialdev,/dev/ate-psu-ps2k,115200n81,local
   options:
     kickolduser: false

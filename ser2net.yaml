@@ -8,7 +8,7 @@
 connection: &ate-psu-ps2k
   accepter: tcp(nodelay=true),5025
   enable: on
-  timeout: 30
+  timeout: 120
   connector: serialdev,/dev/ate-psu-ps2k,115200n81,local
   options:
     kickolduser: false
